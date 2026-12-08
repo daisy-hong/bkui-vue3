@@ -31,6 +31,8 @@ import {
   defineComponent,
   Fragment,
   getCurrentInstance,
+  nextTick,
+  onBeforeUnmount,
   onMounted,
   onUpdated,
   provide,
@@ -68,6 +70,10 @@ export default defineComponent({
     const isMounted = ref(false);
     const panels = ref([]);
     const instance = getCurrentInstance();
+    const rootRef = ref<HTMLElement | null>(null);
+    // card-grid 内容区右上圆角：nav 溢出时将来右侧翻页按钮贴齐右沿，需切到直角。
+    const isNavOverflow = ref(false);
+    let navResizeObserver: ResizeObserver | null = null;
 
     // 向下注入当前激活面板，供 TabPanel 通过 inject 读取，替代 this.$parent.active。
     provide(
@@ -108,6 +114,38 @@ export default defineComponent({
       }
     };
 
+    const { resolveClassName } = usePrefix();
+
+    const getNavEl = () => rootRef.value?.querySelector<HTMLElement>(`.${resolveClassName('tab-header-nav')}`) || null;
+
+    const updateNavOverflow = () => {
+      const nav = getNavEl();
+      const next = !!nav && nav.scrollWidth > nav.clientWidth;
+      if (isNavOverflow.value !== next) {
+        isNavOverflow.value = next;
+      }
+    };
+
+    const observeNavOverflow = () => {
+      navResizeObserver?.disconnect();
+      navResizeObserver = null;
+      if (typeof ResizeObserver === 'undefined') {
+        updateNavOverflow();
+        return;
+      }
+      const nav = getNavEl();
+      if (!nav) {
+        updateNavOverflow();
+        return;
+      }
+      navResizeObserver = new ResizeObserver(() => updateNavOverflow());
+      navResizeObserver.observe(nav);
+      if (rootRef.value) {
+        navResizeObserver.observe(rootRef.value);
+      }
+      updateNavOverflow();
+    };
+
     onMounted(() => {
       /* 如果是列表模式，直接渲染
       if (props.panels?.length) {
@@ -117,10 +155,17 @@ export default defineComponent({
       */
       setPanelInstances();
       isMounted.value = true;
+      nextTick(observeNavOverflow);
     });
 
     onUpdated(() => {
       setPanelInstances();
+      nextTick(updateNavOverflow);
+    });
+
+    onBeforeUnmount(() => {
+      navResizeObserver?.disconnect();
+      navResizeObserver = null;
     });
 
     const methods = {
@@ -171,12 +216,12 @@ export default defineComponent({
       },
     };
 
-    const { resolveClassName } = usePrefix();
-
     return {
       ...methods,
       isMounted,
       panels,
+      rootRef,
+      isNavOverflow,
       resolveClassName,
     };
   },
@@ -190,6 +235,9 @@ export default defineComponent({
         if (this.type === TabTypeEnum.CARD_TAB) {
           arr.push(this.resolveClassName('tab--vertical-tab'));
         }
+      }
+      if (this.isNavOverflow) {
+        arr.push(this.resolveClassName('tab--nav-overflow'));
       }
       return arr;
     };
@@ -246,10 +294,14 @@ export default defineComponent({
     };
 
     return (
-      <div class={getTabBoxClass()}>
+      <div
+        ref='rootRef'
+        class={getTabBoxClass()}
+      >
         {getTabHeader()}
         <div class={this.resolveClassName('tab-content')}>{this.$slots.default?.()}</div>
       </div>
     );
   },
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
 }) as any;

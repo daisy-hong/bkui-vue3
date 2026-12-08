@@ -398,8 +398,14 @@
 
     .@{bk-prefix}-tab--card-grid & {
       background: #fff;
+      // 未溢出：右上仍是露出的卡片角，对齐官方原值 0 4px 4px 4px。
       border-radius: 0 @bk-radius-expanded @bk-radius-expanded @bk-radius-expanded;
       box-shadow: 0 2px 4px 0 #1919290d;
+    }
+
+    // nav 溢出时将来右侧翻页按钮贴齐卡片右沿，右上改直角避免缺口。
+    .@{bk-prefix}-tab--card-grid.@{bk-prefix}-tab--nav-overflow & {
+      border-radius: 0 0 @bk-radius-expanded @bk-radius-expanded;
     }
   }
 
